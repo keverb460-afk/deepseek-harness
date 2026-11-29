@@ -49,6 +49,21 @@ describe('Messages stream', () => {
       .rejects.toMatchObject({ code: 'CONTENT_REFUSED', message: expect.stringContaining('blocked: messages.1.content.0') as string })
   })
 
+  it('maps pause_turn to a plain stop', async () => {
+    const result = await chunks(translate(events([...textEvents.slice(0, 4), ...end('pause_turn')]), MODEL))
+    expect(result.at(-1)).toMatchObject({ reason: { kind: 'stop' } })
+  })
+
+  it('fails a context-window stop with CONTEXT_WINDOW_EXCEEDED', async () => {
+    await expect(chunks(translate(events([...textEvents.slice(0, 4), ...end('model_context_window_exceeded')]), MODEL)))
+      .rejects.toMatchObject({ code: 'CONTEXT_WINDOW_EXCEEDED' })
+  })
+
+  it('fails an unknown stop reason with a readable code instead of a protocol violation', async () => {
+    await expect(chunks(translate(events([...textEvents.slice(0, 4), ...end('mystery')]), MODEL)))
+      .rejects.toMatchObject({ code: 'UNSUPPORTED_STOP_REASON', message: expect.stringContaining('mystery') as string })
+  })
+
   it.each([{}, { key: 'initial' }])('preserves initial tool input %j without JSON deltas', async (input) => {
     const result = await assemble(translate(events([start,
       { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'a', name: 'read', input } },
@@ -77,7 +92,6 @@ describe('Messages stream', () => {
     [start, textEvents[1], textEvents[3], textEvents[3]],
     [start, { ...textEvents[1], content_block: { type: 'text', text: 2 } }],
     [start, textEvents[1], { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'bad' } }],
-    [start, { type: 'message_delta', delta: { stop_reason: 'mystery' } }],
     [start, { type: 'message_stop' }],
     [start, textEvents[1], ...end()],
     [start, { type: 'message_delta', delta: {}, usage: { input_tokens: -1 } }],

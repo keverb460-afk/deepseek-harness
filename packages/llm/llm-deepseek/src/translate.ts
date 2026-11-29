@@ -1,7 +1,7 @@
 /** Translate Messages events while preserving block order and cumulative usage. */
 
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { LlmError, type ToolCallId } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, type ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, FinishReason, StreamChunk, TokenUsage } from '@deepseek-ai/dsh-llm'
 import { object, replayState } from './replay.ts'
 import type { ReplayBlock } from './replay.ts'
@@ -99,7 +99,15 @@ function stopReason(raw: unknown): FinishReason {
     case 'end_turn': case 'stop_sequence': return { kind: 'stop' }
     case 'tool_use': return { kind: 'tool-calls' }
     case 'max_tokens': return { kind: 'max-tokens' }
-    default: return malformed(`unsupported stop reason ${String(raw)}`)
+    // A paused turn is resumable: the provider already delivered every block it
+    // committed to, so a plain stop is the honest terminal for this request.
+    case 'pause_turn': return { kind: 'stop' }
+    case 'model_context_window_exceeded':
+      throw new LlmError('DeepSeek Messages stopped because the model context window was exceeded', CONTEXT_WINDOW_EXCEEDED_CODE)
+    // A stop reason this adapter has never seen is a provider outcome, not a
+    // protocol violation: new values arrive without notice. Fail with a
+    // readable code so the retry policy and the user can tell them apart.
+    default: throw new LlmError(`DeepSeek Messages returned an unsupported stop reason ${String(raw)}`, 'UNSUPPORTED_STOP_REASON')
   }
 }
 

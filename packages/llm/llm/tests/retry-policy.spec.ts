@@ -131,6 +131,8 @@ describe('provider retry policy', () => {
     expect(restored({ mode: 'normal', retryableCodes: ['SERVER', 'Overloaded_529'] }))
       .toMatchObject({ retryableCodes: ['SERVER', 'Overloaded_529'] })
     expect(() => restored({ mode: 'normal', retryableCodes: [''] })).toThrow()
+    // An unsupported stop reason is a provider outcome, not a retryable protocol fault.
+    expect(RETRY_CODE_CHOICES).not.toContain('UNSUPPORTED_STOP_REASON')
     // Being a choice does not make a code retried by default.
     expect(RETRY_CODE_CHOICES).toContain('STREAM_CLOSED')
     const defaults = resolveRetryPolicy(undefined, 'provider.retryPolicy')
